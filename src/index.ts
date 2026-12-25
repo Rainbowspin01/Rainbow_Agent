@@ -1,8 +1,10 @@
 import 'dotenv/config'
-import { streamText, type ModelMessage } from 'ai'
+import { type ModelMessage } from 'ai'
 import { createOpenAI } from '@ai-sdk/openai'
 import { createMockModel } from './mock-model.ts'
 import { createInterface } from 'node:readline'
+import { weatherTool } from './tools/utility-tools.ts'
+import { agentloop } from './agent/loop.ts'
 
 const qwen = createOpenAI({
     baseURL: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
@@ -17,7 +19,8 @@ const rl = createInterface({
 })
 
 const messages: ModelMessage[] = []
-
+const tools = { get_weather: weatherTool }
+const SYSTEM = '你是一个Rainbow Agent，一个擅长编程的AI助手。需要查询信息时，主动调用工具，不要编造数据。如果用户输入不够清晰，你会反问用户的具体意思，而不是瞎猜'
 
 function ask() {
     rl.question('\nYou: ', async (input) => {
@@ -27,19 +30,11 @@ function ask() {
             return
         }
         messages.push({ role: 'user', content: trimmed })
-        const result = streamText({
-            messages,
-            system:'你是一个Rainbow Agent，一个擅长编程的AI助手。如果用户输入不够清晰，你会反问用户的具体意思，而不是瞎猜',
-            model: model as any,
-        })
-        process.stdout.write('Assistant: ')
-        let fullResponse = ''
-        for await (const chunk of result.textStream) {
-            process.stdout.write(chunk)
-            fullResponse += chunk
+        try {
+            await agentloop(model,tools,messages,SYSTEM)
+        } catch (err) {
+            console.error('\n [请求失败]', err)
         }
-        console.log()
-        messages.push({ role: 'assistant', content: fullResponse })
         ask()
     })
 }
