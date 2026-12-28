@@ -8,8 +8,8 @@
  */
 
 const RESPONSES: Record<string, string> = {
-  default: '你好！我是 Super Agent 的模拟模型。当前使用本地模拟回复，流式输出的机制和真实 API 完全一样。\n\n在 .env 里填入 DASHSCOPE_API_KEY 即可切换到真实的 Qwen 模型。',
-  intro: '我是通义千问（模拟版），一个大语言模型。当前使用本地模拟回复，机制和真实 API 调用完全一致。',
+  default: '你好！我是 Rainbow Agent 的模拟模型。当前使用本地模拟回复，流式输出的机制和真实 API 完全一样。\n\n在 .env 里填入 DASHSCOPE_API_KEY 即可切换到真实的 Qwen 模型。',
+  intro: '我是 Rainbow Agent（模拟版），一个大语言模型。当前使用本地模拟回复，机制和真实 API 调用完全一致。',
   code: '模拟模式下我没法真的写代码，但流式输出的体验你已经感受到了。填上真实的 API Key 就能解锁完整能力。',
 };
 
