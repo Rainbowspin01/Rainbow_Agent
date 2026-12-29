@@ -1,6 +1,7 @@
 import { streamText, type ModelMessage } from 'ai'
 import { detect, recordCall, recordResult, resetHistory } from './loop-detection.ts'
 import { sleep, calculateDelay, isRetryable } from './retry.ts'
+import { ToolRegistry } from '../tools/tool-registry.ts'
 
 const MAX_STEPS = 50 //最大循环次数
 const MAX_RETRIES = 3 //最大重试次数
@@ -10,7 +11,7 @@ export interface BudgetState {
     limit: number
 }
 
-export async function agentloop(model: any, tools: any, messages: ModelMessage[], system: string,budget:BudgetState) {
+export async function agentloop(model: any, registry: ToolRegistry, messages: ModelMessage[], system: string,budget:BudgetState) {
     let step = 0  //当前循环次数
     resetHistory()
 
@@ -39,7 +40,7 @@ export async function agentloop(model: any, tools: any, messages: ModelMessage[]
                     messages,
                     system,
                     model: model as any,
-                    tools,
+                    tools: registry.toAISDKFormat(),  //保证每个工具都符合AISDK格式
                     maxRetries: 0,
                 })
                 for await (const part of result.fullStream) {

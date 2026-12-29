@@ -15,6 +15,11 @@ const DEFAULT_MAX_RESULT_CHARS = 3000;
 export class ToolRegistry {
     private tools = new Map<string, ToolDefintion>();  // 工具注册表
 
+    //定义三个状态构成一把读写锁
+    private exclusiveLock = false //独占锁持有者
+    private concurrentCount = 0  //当前共享锁持有者
+    private waitQueue: Array<() => void> = []  //需要等待的工具
+
     register(...tools: ToolDefintion[]) {
         for (const tool of tools) {
             this.tools.set(tool.name, tool);
@@ -27,20 +32,87 @@ export class ToolRegistry {
     getAll() {
         return [...this.tools.values()];
     }
+
+    //获取独占锁
+    private async acquireExclusive(): Promise<void> {
+        while (this.exclusiveLock || this.concurrentCount > 0) {
+            await new Promise<void>(r => this.waitQueue.push(r))
+        }
+        this.exclusiveLock = true
+    }
+    //释放独占锁
+    private releaseExclusive() {
+        this.exclusiveLock = false
+        this.drainQueue() //通知队列里的工具继续执行
+    }
+    private drainQueue() {
+        const waiting = this.waitQueue.splice(0)
+        for (const resolve of waiting) {
+            resolve()
+        }
+    }
+
+    //获取共享锁
+    private async acquireConcurrent(): Promise<void> {
+        while (this.exclusiveLock) {
+            await new Promise<void>(r => this.waitQueue.push(r))
+        }
+        this.concurrentCount++
+    }
+    //释放共享锁
+    private releaseConcurrent() {
+        this.concurrentCount--
+        if (this.concurrentCount === 0) {
+            this.drainQueue() //通知队列里的工具继续执行
+        }
+    }
+
     toAISDKFormat() {
         const result: Record<string, any> = {}  //工具函数被AISDK格式化后的结果
         for (const [name, tool] of this.tools) {
             const maxChars = tool.maxResultChars
             const executeFn = tool.execute
+            const isSafe = tool.isConcurrecySafe === true
+            const registry = this
+
             result[name] = {
                 description: tool.description,
                 inputSchema: jsonSchema(tool.parameters as any),
                 execute: async (input: any) => {
-                    const raw = await executeFn(input)
-                    const text = typeof raw === 'string' ? raw : JSON.stringify(raw, null, 2)
-                    return text
+                    if (isSafe) {
+                        await registry.acquireConcurrent()
+                        console.log(`[并发]${name}获取共享锁成功`)
+                    } else {
+                        await registry.acquireExclusive()
+                        console.log(`[串行]${name}获取独占锁成功,其他工具等待中`)
+                    }
+                    try {
+                        const raw = await executeFn(input)
+                        const text = typeof raw === 'string' ? raw : JSON.stringify(raw, null, 2)
+                        return truncateResult(text, maxChars)
+                    } finally {
+                        //无论前面工具是否执行成功都要释放锁
+                        if (isSafe) {
+                            registry.releaseConcurrent()
+                        } else {
+                            registry.releaseExclusive()
+                        }
+                    }
+
                 }
             }
         }
+        return result
     }
+}
+export function truncateResult(text: string, maxChars: number = DEFAULT_MAX_RESULT_CHARS) {
+    if (text.length <= maxChars) {
+        return text
+    }
+    const headSize = Math.floor(maxChars * 0.6)
+    const tailSize = maxChars - headSize
+    const head = text.slice(0, headSize)
+    const tail = text.slice(-tailSize)
+    const dropped = text.length - headSize - tailSize
+    return `${head}\n\n[此处省略${dropped}个字符]...\n\n${tail}`
 }
