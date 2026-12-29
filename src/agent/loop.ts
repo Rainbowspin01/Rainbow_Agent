@@ -5,7 +5,12 @@ import { sleep, calculateDelay, isRetryable } from './retry.ts'
 const MAX_STEPS = 50 //最大循环次数
 const MAX_RETRIES = 3 //最大重试次数
 
-export async function agentloop(model: any, tools: any, messages: ModelMessage[], system: string) {
+export interface BudgetState {
+    used: number
+    limit: number
+}
+
+export async function agentloop(model: any, tools: any, messages: ModelMessage[], system: string,budget:BudgetState) {
     let step = 0  //当前循环次数
     resetHistory()
 
@@ -25,6 +30,7 @@ export async function agentloop(model: any, tools: any, messages: ModelMessage[]
         let shouldBreak = false
         let lastToolCall: { name: string, input: unknown } | null = null
         let stepResponse: Awaited<ReturnType<typeof streamText>['response']>
+        let stepUsage:any
 
         //步骤重试机制
         for (let attempt = 1; ; attempt++) {
@@ -70,6 +76,7 @@ export async function agentloop(model: any, tools: any, messages: ModelMessage[]
                     }
                 }
                 stepResponse = await result.response //等待模型返回完整结果
+                stepUsage = await result.usage    //模型返回内容自带的token消耗信息
                 break
             } catch (error) {
                 if (attempt > MAX_RETRIES || !isRetryable(error)) throw error
@@ -90,6 +97,18 @@ export async function agentloop(model: any, tools: any, messages: ModelMessage[]
         //拿到这一步完整结果，追加到messages中
         const stepMessage = stepResponse
         messages.push(...stepMessage.messages)
+
+        //Token预算追踪：budget 由调用方持有，每一轮循环要持续累计
+        const inp = typeof stepUsage?.inputTokens === 'number' ? stepUsage.inputTokens : (stepUsage?.inputTokens?.total ?? 0)
+        const out = typeof stepUsage?.outputTokens === 'number' ? stepUsage.outputTokens : (stepUsage?.outputTokens?.total ?? 0)
+        budget.used += inp + out
+        const pct = Math.round(budget.used / budget.limit * 100)
+        console.log(`\n [Token]已使用${budget.used}/${budget.limit}，${pct}%`)
+        if (budget.used >= budget.limit) {
+            console.log(`\n[已超过最大token预算${budget.limit}，强制停止]`)
+            break
+        }
+
 
         //退出条件：模型不再需要调用工具
         if (!hasToolCall) {
