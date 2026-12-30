@@ -3,10 +3,11 @@ import { type ModelMessage } from 'ai'
 import { createOpenAI } from '@ai-sdk/openai'
 import { createMockModel } from './mock-model.ts'
 import { createInterface } from 'node:readline'
-import { weatherTool } from './tools/utility-tools.ts'
 import { agentloop,type BudgetState } from './agent/loop.ts'
 import { ToolRegistry } from './tools/tool-registry.ts'
 import { allTools } from './tools/file-tools.ts'
+import { bashTool } from './tools/shell-tools.ts'
+import { webFetchTool,pickSearchTool } from './tools/web-search.ts'
 
 
 const qwen = createOpenAI({
@@ -27,7 +28,7 @@ const SYSTEM = '你是一个Rainbow Agent，一个擅长编程的AI助手。需�
 const budget:BudgetState = { used: 0, limit: 100000 }
 
 const registry = new ToolRegistry()
-registry.register(...allTools)
+registry.register(...allTools,bashTool,webFetchTool,pickSearchTool())
 console.log(`已注册${registry.getAll().length}个工具`)
 
 

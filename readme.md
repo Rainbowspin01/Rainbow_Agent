@@ -68,4 +68,6 @@
  4. 编辑文件 editFile
  5. 按模式找文件 glob
  6. 精准搜索内容 grep
- 7. 命令执行 bash
+ 7. 命令执行 bash  (核心工具)
+ 8. 抓取网页 fetchUrl
+ 9. 搜索网络 search （tavily）
